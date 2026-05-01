@@ -1,0 +1,189 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font-mono, monospace); }
+  .wrap { padding: 1rem 0; }
+  .piece-selector { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.25rem; }
+  .piece-btn { padding: 7px 14px; font-size: 13px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-secondary); cursor: pointer; transition: all 0.15s; }
+  .piece-btn.active { background: var(--color-background-secondary); color: var(--color-text-primary); border-color: var(--color-border-primary); font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; padding: 8px 10px; border-bottom: 0.5px solid var(--color-border-primary); color: var(--color-text-secondary); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  tbody td { padding: 8px 10px; border-bottom: 0.5px solid var(--color-border-tertiary); color: var(--color-text-primary); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  .mat-select { font-size: 12px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 3px 6px; background: var(--color-background-primary); color: var(--color-text-primary); }
+  .total-row td { font-weight: 500; background: var(--color-background-secondary); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .summary { margin-top: 1.25rem; display: flex; gap: 12px; flex-wrap: wrap; }
+  .metric { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 0.75rem 1rem; flex: 1; min-width: 100px; }
+  .metric-label { font-size: 11px; color: var(--color-text-secondary); margin-bottom: 4px; }
+  .metric-value { font-size: 20px; font-weight: 500; color: var(--color-text-primary); }
+  .note { font-size: 11px; color: var(--color-text-tertiary); margin-top: 0.75rem; }
+</style>
+
+<div class="wrap">
+  <div class="piece-selector" id="pieceSelector"></div>
+  <div id="tableWrap" style="overflow-x: auto;">
+    <table id="costTable">
+      <thead>
+        <tr>
+          <th>Part</th>
+          <th>Material</th>
+          <th class="num">L (mm)</th>
+          <th class="num">W (mm)</th>
+          <th class="num">T (mm)</th>
+          <th class="num">Qty</th>
+          <th class="num">Meters</th>
+          <th class="num">$/M</th>
+          <th class="num">$</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+  <div class="summary" id="summary"></div>
+  <p class="note">* Lengths include ~20mm kerf/waste allowance per cut. Prices based on supplied timber rates.</p>
+</div>
+
+<script>
+const pieces = [
+  {
+    name: "Side table (top-left)",
+    dims: "400×350×500mm",
+    parts: [
+      { part: "Top", L: 400, W: 350, T: 19, qty: 1, mat: "Pine19x350" },
+      { part: "Leg", L: 500, W: 42, T: 42, qty: 4, mat: "Pine42x42" },
+      { part: "Apron (long)", L: 400, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+      { part: "Apron (short)", L: 310, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+    ]
+  },
+  {
+    name: "Step stool (top-right)",
+    dims: "450×400×700mm",
+    parts: [
+      { part: "Side panel (L)", L: 700, W: 290, T: 19, qty: 2, mat: "Pine19x290" },
+      { part: "Step top", L: 450, W: 190, T: 19, qty: 1, mat: "Pine19x190" },
+      { part: "Step bottom", L: 400, W: 140, T: 19, qty: 1, mat: "Pine19x140" },
+      { part: "Cross brace", L: 400, W: 42, T: 19, qty: 2, mat: "Pine19x42" },
+    ]
+  },
+  {
+    name: "Coffee table (bottom-left)",
+    dims: "600×400×450mm",
+    parts: [
+      { part: "Top", L: 600, W: 400, T: 19, qty: 1, mat: "Pine19x290" },
+      { part: "Shelf", L: 560, W: 360, T: 19, qty: 1, mat: "Pine19x290" },
+      { part: "Leg", L: 450, W: 42, T: 42, qty: 4, mat: "Pine42x42" },
+      { part: "Apron (long)", L: 562, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+      { part: "Apron (short)", L: 362, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+    ]
+  },
+  {
+    name: "Side table with shelf (bottom-right)",
+    dims: "450×450×600mm",
+    parts: [
+      { part: "Top", L: 450, W: 450, T: 19, qty: 1, mat: "Pine19x290" },
+      { part: "Shelf", L: 410, W: 410, T: 19, qty: 1, mat: "Pine19x290" },
+      { part: "Leg", L: 600, W: 42, T: 42, qty: 4, mat: "Pine42x42" },
+      { part: "Apron (long)", L: 412, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+      { part: "Apron (short)", L: 412, W: 90, T: 19, qty: 2, mat: "Pine19x90" },
+    ]
+  }
+];
+
+const materials = {
+  "Pine19x42":  { label: "Pine 19×42",  t: 19, w: 42,  ppm: 2.64 },
+  "Pine19x70":  { label: "Pine 19×70",  t: 19, w: 70,  ppm: 3.55 },
+  "Pine19x90":  { label: "Pine 19×90",  t: 19, w: 90,  ppm: 3.25 },
+  "Pine19x120": { label: "Pine 19×120", t: 19, w: 120, ppm: 5.73 },
+  "Pine19x140": { label: "Pine 19×140", t: 19, w: 140, ppm: 7.14 },
+  "Pine19x190": { label: "Pine 19×190", t: 19, w: 190, ppm: 9.81 },
+  "Pine19x290": { label: "Pine 19×290", t: 19, w: 290, ppm: 15.56 },
+  "Pine42x42":  { label: "Pine 42×42",  t: 42, w: 42,  ppm: 11.00 },
+  "TasOak25x100": { label: "Tas Oak 25×100", t: 25, w: 100, ppm: 12.38 },
+  "TasOak25x150": { label: "Tas Oak 25×150", t: 25, w: 150, ppm: 20.37 },
+  "TasOak25x200": { label: "Tas Oak 25×200", t: 25, w: 200, ppm: 34.15 },
+  "VicAsh19x90":  { label: "Vic Ash 19×90",  t: 19, w: 90,  ppm: 17.13 },
+  "VicAsh19x135": { label: "Vic Ash 19×135", t: 19, w: 135, ppm: 22.62 },
+  "Merbau19x90":  { label: "Merbau 19×90",   t: 19, w: 90,  ppm: 5.50 },
+  "Merbau19x140": { label: "Merbau 19×140",  t: 19, w: 140, ppm: 9.20 },
+  "Merbau42x42":  { label: "Merbau 42×42",   t: 42, w: 42,  ppm: 6.85 },
+};
+
+let selectedPiece = 3;
+let partMats = [];
+
+function matOptions(selected) {
+  return Object.entries(materials).map(([k,v]) =>
+    `<option value="${k}" ${k===selected?'selected':''}>${v.label} — $${v.ppm.toFixed(2)}/m</option>`
+  ).join('');
+}
+
+function render() {
+  const piece = pieces[selectedPiece];
+  partMats = piece.parts.map((p, i) => partMats[i] || p.mat);
+
+  const tbody = document.getElementById('tableBody');
+  let rows = '';
+  let grandTotal = 0;
+  let grandMeters = 0;
+
+  piece.parts.forEach((p, i) => {
+    const matKey = partMats[i];
+    const mat = materials[matKey];
+    const meters = ((p.L / 1000) * p.qty);
+    const cost = meters * mat.ppm;
+    grandTotal += cost;
+    grandMeters += meters;
+    rows += `<tr>
+      <td>${p.part}</td>
+      <td><select class="mat-select" onchange="changeMat(${i}, this.value)">${matOptions(matKey)}</select></td>
+      <td class="num">${p.L}</td>
+      <td class="num">${mat.w}</td>
+      <td class="num">${mat.t}</td>
+      <td class="num">${p.qty}</td>
+      <td class="num">${meters.toFixed(2)}</td>
+      <td class="num">$${mat.ppm.toFixed(2)}</td>
+      <td class="num">$${cost.toFixed(2)}</td>
+    </tr>`;
+  });
+
+  rows += `<tr class="total-row">
+    <td colspan="6" style="color:var(--color-text-secondary)">Total</td>
+    <td class="num">${grandMeters.toFixed(2)}</td>
+    <td></td>
+    <td class="num">$${grandTotal.toFixed(2)}</td>
+  </tr>`;
+
+  tbody.innerHTML = rows;
+
+  document.getElementById('summary').innerHTML = `
+    <div class="metric"><div class="metric-label">Total material cost</div><div class="metric-value">$${grandTotal.toFixed(2)}</div></div>
+    <div class="metric"><div class="metric-label">Total linear metres</div><div class="metric-value">${grandMeters.toFixed(2)} m</div></div>
+    <div class="metric"><div class="metric-label">Parts</div><div class="metric-value">${piece.parts.length}</div></div>
+  `;
+}
+
+function changeMat(idx, val) {
+  partMats[idx] = val;
+  render();
+}
+
+function buildSelector() {
+  const el = document.getElementById('pieceSelector');
+  pieces.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'piece-btn' + (i === selectedPiece ? ' active' : '');
+    btn.textContent = p.name;
+    btn.onclick = () => {
+      selectedPiece = i;
+      partMats = [];
+      document.querySelectorAll('.piece-btn').forEach((b,j) => b.classList.toggle('active', j===i));
+      render();
+    };
+    el.appendChild(btn);
+  });
+}
+
+buildSelector();
+render();
+</script>
